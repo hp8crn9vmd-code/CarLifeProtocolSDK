@@ -2,12 +2,10 @@ import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    kotlin("jvm") version "2.4.21"
+    id("org.jetbrains.kotlin.jvm")
     `java-library`
+    `maven-publish`
 }
-
-group = "carlife.phone"
-version = "1.0.0"
 
 java {
     // Java 17 bytecode runs on desktop JVMs and in Android apps (D8 desugars it).
@@ -19,7 +17,7 @@ java {
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)
-        allWarningsAsErrors.set(false)
+        moduleName.set("carlife_original")
     }
 }
 
@@ -34,6 +32,30 @@ tasks.test {
     testLogging {
         events("failed", "skipped")
         exceptionFormat = TestExceptionFormat.FULL
-        showStandardStreams = false
+    }
+}
+
+publishing {
+    publications {
+        create<MavenPublication>("engine") {
+            artifactId = "carlife-engine"
+            from(components["java"])
+            pom {
+                name.set("CarLife protocol engine")
+                description.set("Phone-side CarLife protocol engine for the JVM and Android")
+                url.set("https://github.com/hp8crn9vmd-code/CarLifeProtocolSDK")
+                licenses { license { name.set("GPL-3.0"); url.set("https://www.gnu.org/licenses/gpl-3.0.txt") } }
+            }
+        }
+    }
+    repositories { githubPackages(project) }
+}
+
+fun RepositoryHandler.githubPackages(project: Project) = maven {
+    name = "GitHubPackages"
+    url = project.uri("https://maven.pkg.github.com/hp8crn9vmd-code/CarLifeProtocolSDK")
+    credentials {
+        username = System.getenv("GITHUB_ACTOR")
+        password = System.getenv("GITHUB_TOKEN")
     }
 }

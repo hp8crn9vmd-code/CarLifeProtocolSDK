@@ -1,21 +1,32 @@
-# Integrate CarLifePro into an Android app
+# Integrate the CarLife SDK into an Android app
 
 A short checklist that takes an app from nothing to a running projection. The [SDK guide](../sdk/README.md) has the full contract for every call; this page is the order to do them in.
 
 ## 1. Add the library
 
-```sh
-./project build out/carlifepro      # or download the verified-sdk-artifacts of a manual CI run
+From GitHub Packages (needs a GitHub token with `read:packages`, even for this public repository):
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google(); mavenCentral()
+        maven("https://maven.pkg.github.com/hp8crn9vmd-code/CarLifeProtocolSDK") {
+            credentials { username = providers.gradleProperty("gpr.user").get(); password = providers.gradleProperty("gpr.key").get() }
+        }
+    }
+}
 ```
 
-Copy the AAR into `app/libs/` and declare it with the Kotlin standard library. Use compile SDK 35, min SDK 29 and JVM target 17.
+Or from JitPack, with no token: add `maven("https://jitpack.io")` and use `com.github.hp8crn9vmd-code.CarLifeProtocolSDK:carlife-sdk:v1.0.0`.
 
 ```kotlin
 dependencies {
-    implementation(files("libs/carlifepro.aar"))
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.1.20")
+    implementation("carlife.phone:carlife-sdk:1.0.0")   // brings carlife-engine and kotlin-stdlib
 }
 ```
+
+Use compile SDK 35, min SDK 29 and JVM target 17. Without a repository, copy the release AAR and engine JAR into `app/libs/` and declare both with `implementation(files(...))` and `org.jetbrains.kotlin:kotlin-stdlib:2.1.20`. The [example app](../example) is a complete integration.
 
 ## 2. Declare what the host app needs
 

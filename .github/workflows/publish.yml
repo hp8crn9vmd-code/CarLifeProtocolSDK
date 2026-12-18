@@ -1,0 +1,54 @@
+name: Publish
+
+# Publishes carlife.phone:carlife-engine and carlife.phone:carlife-sdk to GitHub Packages and creates a GitHub release
+# when a tag v<VERSION_NAME> is pushed (for example v1.0.0). No authentication key is ever part of a published artifact.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: The tag matches VERSION_NAME
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
+          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "tag $GITHUB_REF_NAME does not match VERSION_NAME $version"; exit 1; }
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Test, build and publish to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          unset CARLIFE_HU_AUTH_KEY
+          ./gradlew --no-daemon --console=plain :engine:test :engine:publish :sdk:publish
+
+      - name: GitHub release with the AAR, the engine JAR and checksums
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cp sdk/build/gradle/outputs/aar/sdk-release.aar "dist/carlife-sdk-$VERSION.aar"
+          cp "CarLife-Phone-Lib/build/libs/engine-$VERSION.jar" "dist/carlife-engine-$VERSION.jar"
+          (cd dist && sha256sum * > SHA256SUMS)
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "CarLife Protocol SDK $VERSION" \
+            --notes "Maven: carlife.phone:carlife-sdk:$VERSION (GitHub Packages) or com.github.hp8crn9vmd-code.CarLifeProtocolSDK:carlife-sdk:$GITHUB_REF_NAME (JitPack). No authentication key is included: supply your own with HuAuth.configure."

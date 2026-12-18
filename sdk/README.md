@@ -4,24 +4,9 @@ This phone-side adapter targets API 29 and later. It includes the independent Ko
 
 ## Build and consume
 
-Use Linux, Bash, curl, unzip, Python 3.10+, JDK 21 and Kotlin CLI 2.1.20 with local sockets enabled for tests. The build compiles the original source directly for JVM 17 and runs its JUnit suite. It checks the official Android 35 revision 2 platform hash. The existing Gradle files are untouched. The receiver tests need FFmpeg with libx264. The separate Python test suite needs pytest.
+Add `implementation("carlife.phone:carlife-sdk:1.0.0")` (see the [integration guide](../docs/INTEGRATION.md#1-add-the-library)) or build it with `./gradlew :sdk:assembleRelease`. Use compile SDK 35, min SDK 29 and a Kotlin 2.1.20 compatible toolchain with JVM target 17. Existing CarLifeSession, SessionConfig, SessionListener and transport APIs of the engine remain accessible.
 
-```sh
-./sdk/build.sh
-./sdk/test.sh
-(cd CarLife-Phone-Lib/tools/headunit-emulator && python3 -m pytest -q -p no:cacheprovider)
-```
-
-Copy `sdk/build/carlifepro.aar` into the app's libs directory. Use compile SDK 35, min SDK 29, Java/Kotlin target 17 and a Kotlin 2.1.20 compatible toolchain.
-
-```kotlin
-dependencies {
-    implementation(files("libs/carlifepro.aar"))
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.1.20")
-}
-```
-
-The local archive already includes the original engine JAR. Remove separate copies from the app. Existing CarLifeSession, SessionConfig, SessionListener and transport APIs remain accessible.
+The script build (`./sdk/build.sh`, `./sdk/test.sh`) compiles the engine and the SDK with pinned, hash-checked dependencies, runs the engine and Robolectric SDK tests and produces `sdk/build/carlifepro.aar` with the engine inside. It needs Linux, Bash, curl, unzip, Python 3.10+, JDK 21 and Kotlin CLI 2.1.20; the receiver tests need FFmpeg with libx264.
 
 ## Create approved routes
 
