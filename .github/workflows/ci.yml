@@ -192,6 +192,9 @@ jobs:
           api-level: ${{ matrix.api }}
           target: ${{ matrix.target }}
           arch: x86_64
+          # Pinned: "latest emulator" through sdkmanager sometimes arrives as a broken archive
+          # ("Error on ZipFile unknown archive") and no emulator boots. 37.3.10 is the build these tests pass on.
+          emulator-build: 16970787
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           script: tools/emulator/run.sh
