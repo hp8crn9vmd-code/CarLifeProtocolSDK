@@ -1,0 +1,98 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: No private key in the repository
+        run: |
+          set -euo pipefail
+          if git grep -nE -- '-----BEGIN ([A-Z]+ )?PRIVATE KEY-----\s*$' -- . ':!*.md'; then
+            echo "A private key is committed"; exit 1
+          fi
+
+      - name: Restore the Kotlin compiler
+        id: kotlinc
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/kotlinc
+          key: ${{ runner.os }}-kotlinc-2.1.20-v1
+
+      - name: Toolchain
+        env:
+          KOTLINC_CACHED: ${{ steps.kotlinc.outputs.cache-hit }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          if [[ $KOTLINC_CACHED != true ]]; then
+            curl -fsSL --retry 3 \
+              "https://github.com/JetBrains/kotlin/releases/download/v2.1.20/kotlin-compiler-2.1.20.zip" \
+              -o kotlin.zip
+            echo "a118197b0de55ffab2bc8d5cd03a5e39033cfb53383d6931bc761dec0784891a  kotlin.zip" | sha256sum -c -
+            unzip -q kotlin.zip
+          fi
+          echo "$RUNNER_TEMP/kotlinc/bin" >> "$GITHUB_PATH"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          python3 -m venv pytest-env
+          pytest-env/bin/pip install pytest==8.4.2
+          echo "$RUNNER_TEMP/pytest-env/bin" >> "$GITHUB_PATH"
+          if ! command -v ffmpeg; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Restore locked dependencies
+        uses: actions/cache@v4
+        with:
+          path: sdk/.deps
+          key: ${{ runner.os }}-sdk-deps-v1-${{ hashFiles('sdk/robolectric.lock', 'sdk/tests.sha256') }}
+          restore-keys: |
+            ${{ runner.os }}-sdk-deps-v1-
+
+      - name: Prepare locked dependencies
+        run: |
+          python3 tools/dependency_cache.py
+          python3 tools/dependency_cache.py --offline
+
+      - name: Engine tests and Android SDK build
+        env:
+          # The head-unit authentication key comes from the repository secret "My"; it is never printed.
+          CARLIFE_HU_AUTH_KEY: ${{ secrets.My }}
+        run: |
+          set -euo pipefail
+          unset ANDROID_HOME
+          if [[ -n ${CARLIFE_HU_AUTH_KEY:-} ]]; then echo "Authentication key: supplied by the My secret"; else echo "Authentication key: not available (the key test is skipped)"; fi
+          ./sdk/build.sh
+
+      - name: SDK tests
+        run: ./sdk/test.sh
+
+      - name: Head-unit emulator tests
+        working-directory: CarLife-Phone-Lib/tools/headunit-emulator
+        run: python3 -m pytest -q -p no:cacheprovider
+
+      - name: Keep the AAR
+        uses: actions/upload-artifact@v4
+        with:
+          name: carlifepro-aar
+          path: sdk/build/carlifepro.aar
+          if-no-files-found: error
