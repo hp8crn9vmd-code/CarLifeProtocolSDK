@@ -1,10 +1,16 @@
 name: Publish
 
-# Publishes carlife.phone:carlife-engine and carlife.phone:carlife-sdk to GitHub Packages and creates a GitHub release
-# when a tag v<VERSION_NAME> is pushed (for example v1.0.0). No authentication key is ever part of a published artifact.
+# Publishes carlife.phone:carlife-engine and carlife.phone:carlife-sdk to GitHub Packages and creates the GitHub release
+# v<VERSION_NAME>. It runs when main gets a VERSION_NAME that has no release yet (raise VERSION_NAME in a PR and merge
+# it), or when the tag v<VERSION_NAME> is pushed. No authentication key is ever part of a published artifact.
 on:
   push:
+    branches: [main]
     tags: ['v*']
+
+concurrency:
+  group: publish
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -26,14 +32,26 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: The tag matches VERSION_NAME
+      - name: Version and whether it is already released
+        id: version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
-          [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "tag $GITHUB_REF_NAME does not match VERSION_NAME $version"; exit 1; }
           echo "VERSION=$version" >> "$GITHUB_ENV"
+          if [[ $GITHUB_REF_TYPE == tag ]]; then
+            [[ "$GITHUB_REF_NAME" == "v$version" ]] || { echo "tag $GITHUB_REF_NAME does not match VERSION_NAME $version"; exit 1; }
+          fi
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            echo "v$version is already released: nothing to publish"
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Test, build and publish to GitHub Packages
+        if: steps.version.outputs.publish == 'true'
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -42,6 +60,7 @@ jobs:
           ./gradlew --no-daemon --console=plain :engine:test :engine:publish :sdk:publish
 
       - name: GitHub release with the AAR, the engine JAR and checksums
+        if: steps.version.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -50,5 +69,6 @@ jobs:
           cp sdk/build/gradle/outputs/aar/sdk-release.aar "dist/carlife-sdk-$VERSION.aar"
           cp "CarLife-Phone-Lib/build/libs/engine-$VERSION.jar" "dist/carlife-engine-$VERSION.jar"
           (cd dist && sha256sum * > SHA256SUMS)
-          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --title "CarLife Protocol SDK $VERSION" \
-            --notes "Maven: carlife.phone:carlife-sdk:$VERSION (GitHub Packages) or com.github.hp8crn9vmd-code.CarLifeProtocolSDK:carlife-sdk:$GITHUB_REF_NAME (JitPack). No authentication key is included: supply your own with HuAuth.configure."
+          gh release create "v$VERSION" dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "CarLife Protocol SDK $VERSION" \
+            --notes "Maven: carlife.phone:carlife-sdk:$VERSION (GitHub Packages) or com.github.hp8crn9vmd-code.CarLifeProtocolSDK:carlife-sdk:v$VERSION (JitPack). No authentication key is included: supply your own with HuAuth.configure."
