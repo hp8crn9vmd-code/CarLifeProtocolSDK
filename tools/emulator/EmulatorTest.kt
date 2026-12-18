@@ -70,7 +70,36 @@ fun flows(step: String, frames: Int = 30, ms: Long = 20_000) {
     println("Lifecycle $step: ${video.get() - v0} frames arrived")
 }
 
-fun link(step: String): Socket = checkNotNull(links.poll(30, TimeUnit.SECONDS)) { "$step: the app did not connect" }
+fun link(step: String): Socket = links.poll(30, TimeUnit.SECONDS) ?: error("$step: the app did not connect\n${state()}")
+
+/** What the emulator reports about the reverse forwards and the rotation; printed when a step fails. */
+fun state(): String {
+    val rotation = adb("shell", "dumpsys", "window", "displays").lines().map { it.trim() }
+        .filter { "otation" in it && it.length < 200 }.take(6)
+    return "adb reverse --list: ${adb("reverse", "--list").trim()}\nrotation: ${rotation.joinToString(" | ")}"
+}
+
+/** Sets up `adb reverse` for [port] and checks that adb lists it; adb's exit code is not trusted alone. */
+fun reverse(port: Int) {
+    repeat(3) {
+        adb("reverse", "tcp:$port", "tcp:$port")
+        if (adb("reverse", "--list").lines().any { "tcp:$port tcp:$port" in it }) return
+        Thread.sleep(1000)
+    }
+    error("adb reverse tcp:$port is not listed: ${adb("reverse", "--list").trim()}")
+}
+
+/**
+ * Locks the display in [rotation] (0 or 1) through the window manager, which applies it at once and ignores the
+ * sensor; Android 10 lacks that command and gets the user_rotation setting instead.
+ */
+fun rotate(rotation: Int) {
+    val out = adb("shell", "cmd", "window", "user-rotation", "lock", "$rotation")
+    if ("nknown" in out || "rror" in out || "xception" in out) {
+        adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
+        adb("shell", "settings", "put", "system", "user_rotation", "$rotation")
+    }
+}
 
 fun logcat() = adb("logcat", "-d", "-v", "brief")
 
@@ -140,7 +169,7 @@ fun waitLog(text: String, ms: Long = 20_000) {
 fun permissions() {
     val capture = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(InetAddress.getLoopbackAddress(), CAPTURE), 8) }
     serveCapture(capture)
-    adb("reverse", "tcp:$CAPTURE", "tcp:$CAPTURE")
+    reverse(CAPTURE)
 
     // Denied: the app is told, nothing is captured and no link opens.
     adb("shell", "am", "start", "-W", "-n", "$APP/.MainActivity", "--ei", "capturePort", "$CAPTURE")
@@ -157,7 +186,7 @@ fun permissions() {
     waitLog("consent requested")
     println("Capture grant: tapped \"${consent(listOf("Start now", "Start"))}\"")
     waitLog("capture started")
-    val link = checkNotNull(captureLinks.poll(30, TimeUnit.SECONDS)) { "capture: no link" }
+    val link = captureLinks.poll(30, TimeUnit.SECONDS) ?: error("capture: no link\n${state()}")
     val end = System.currentTimeMillis() + 30_000
     while (captured.get() < 30 || 7 !in nalTypes || 5 !in nalTypes) {
         check(System.currentTimeMillis() < end) { "capture: ${captured.get()} frames, NAL types $nalTypes" }
@@ -181,10 +210,10 @@ fun main() {
     println("Lifecycle emulator API $api, ABI ${adb("shell", "getprop", "ro.product.cpu.abi").trim()}")
     val server = ServerSocket().apply { reuseAddress = true; bind(InetSocketAddress(InetAddress.getLoopbackAddress(), PORT), 8) }
     serve(server)
-    adb("reverse", "tcp:$PORT", "tcp:$PORT")
+    reverse(PORT)
     adb("logcat", "-c")
     adb("shell", "settings", "put", "system", "accelerometer_rotation", "0")
-    adb("shell", "settings", "put", "system", "user_rotation", "0")
+    rotate(0)
 
     adb("shell", "am", "start", "-W", "-n", "$APP/.MainActivity", "--ei", "debugPort", "$PORT")
     var s = link("launch")
@@ -210,11 +239,11 @@ fun main() {
     flows("back in the foreground")
 
     val c0 = closed.get()
-    adb("shell", "settings", "put", "system", "user_rotation", "1")
+    rotate(1)
     s = link("rotation (activity recreated)")
     check(closed.get() > c0) { "rotation: the old session was not closed" }
     flows("rotation (activity recreated, old session closed, new one playing)")
-    adb("shell", "settings", "put", "system", "user_rotation", "0")
+    rotate(0)
     s = link("rotation back")
     flows("rotation back")
 
