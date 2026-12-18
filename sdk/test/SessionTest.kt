@@ -136,6 +136,18 @@ class SessionTest {
         }
     }
 
+    @Test fun metadataNeedsAConnectedHeadUnit() {
+        val info = carlife.phone.protocol.MediaInfo("app", "song", "artist", "album", 200)
+        val idle = ProjectionSession(Endpoint(Mode.USB_ONLY) { Reason.DISCONNECTED }, empty)
+        assertFalse(idle.sendMediaInfo(info))
+        assertFalse(idle.sendNaviTurn(carlife.phone.protocol.NaviTurn.end()))
+        idle.start()
+        assertTrue(idle.awaitClosed(1000))
+        assertFalse(idle.sendMediaInfo(info))
+        assertFalse(idle.sendMediaProgress(1000))
+        assertThrows(IllegalArgumentException::class.java) { idle.sendMediaProgress(-1) }
+    }
+
     @Test fun stopBeforeStartAndInvalidParameters() {
         val endpoint = Endpoint(Mode.USB_ONLY) { error("must never run") }
         val session = ProjectionSession(endpoint, empty)

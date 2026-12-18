@@ -79,6 +79,7 @@ class Routes(private val config: SessionConfig, private val setupTimeoutMs: Long
         val adapter = Adapter(run)
         val session = CarLifeSession(transport, config, adapter)
         adapter.session = session
+        run.engine = session
         run.own { synchronized(session) { session.close() } }
         run.phase(Phase.NEGOTIATING)
         synchronized(session) {

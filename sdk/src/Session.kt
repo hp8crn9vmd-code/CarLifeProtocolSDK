@@ -1,5 +1,8 @@
 package carlife.phone.sdk
 
+import carlife.phone.protocol.MediaInfo
+import carlife.phone.protocol.NaviTurn
+import carlife.phone.session.CarLifeSession
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -125,6 +128,8 @@ internal class Attempt(val counts: Counters, private val listener: Listener,
         private set
     @Volatile var played = false
         private set
+    /** The protocol engine of this attempt, once the route has opened it. Used for metadata only. */
+    @Volatile var engine: CarLifeSession? = null
     val active get() = !closed.get()
 
     fun failLink() { lost = true; close() }
@@ -239,6 +244,34 @@ class ProjectionSession(
         try { listener.onEvent(event) } catch (_: Exception) { counts.errors.incrementAndGet() }
     }
 
+    /**
+     * Song details for the instrument cluster or the head unit's music widget. Sent only while connected and while the
+     * head unit subscribes to music; returns false otherwise. [albumArt] is an optional JPEG, left out when the head
+     * unit's limit is smaller. Call again after a reconnect: a new connection starts without metadata.
+     */
+    fun sendMediaInfo(info: MediaInfo, albumArt: ByteArray = ByteArray(0)): Boolean =
+        metadata { it.sendMediaInfo(info, albumArt) }
+
+    /** Playback position in milliseconds. Forward moves are throttled to one a second; jumps back go at once. */
+    fun sendMediaProgress(positionMs: Int): Boolean {
+        require(positionMs >= 0)
+        return metadata { it.sendMediaProgress(positionMs) }
+    }
+
+    /**
+     * The next navigation maneuver, while the head unit subscribes to navigation. End the route with
+     * `NaviTurn.end()`. [icon] is an optional small PNG of the maneuver.
+     */
+    fun sendNaviTurn(turn: NaviTurn, icon: ByteArray = ByteArray(0)): Boolean =
+        metadata { it.sendNaviTurn(turn, icon) }
+
+    private inline fun metadata(block: (CarLifeSession) -> Boolean): Boolean {
+        val run = current ?: return false
+        val engine = run.engine ?: return false
+        if (!run.active || state.phase !in CONNECTED_PHASES) return false
+        return try { block(engine) } catch (_: IOException) { false } catch (_: IllegalStateException) { false }
+    }
+
     fun diagnostics() = Diagnostics(endpoint.mode, synchronized(history) { history.toList() },
         counts.video.get(), counts.audio.get(), counts.dropped.get(), counts.errors.get())
 
@@ -250,5 +283,9 @@ class ProjectionSession(
             origin = System.nanoTime()
             try { record(Phase.CLOSED, Reason.CANCELLED) } finally { done.countDown() }
         }
+    }
+
+    private companion object {
+        val CONNECTED_PHASES = setOf(Phase.CONNECTED, Phase.PLAYING, Phase.PAUSED)
     }
 }
