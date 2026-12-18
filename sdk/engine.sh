@@ -4,7 +4,8 @@ cd "$(dirname "$0")"
 mkdir -p build .deps
 for spec in junit/junit/4.13.2/junit-4.13.2 org/hamcrest/hamcrest-core/1.3/hamcrest-core-1.3; do
     path=".deps/${spec##*/}.jar"
-    [[ -f $path ]] || curl -fsSL "https://repo.maven.apache.org/maven2/$spec.jar" -o "$path"
+    [[ -f $path ]] || curl -fsSL --retry 4 --retry-all-errors "https://repo.maven.apache.org/maven2/$spec.jar" -o "$path" ||
+        curl -fsSL --retry 4 --retry-all-errors "https://maven-central.storage-download.googleapis.com/maven2/$spec.jar" -o "$path"
 done
 sha256sum -c tests.sha256
 src=../CarLife-Phone-Lib/src

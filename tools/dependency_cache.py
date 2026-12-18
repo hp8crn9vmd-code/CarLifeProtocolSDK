@@ -8,6 +8,8 @@ import zipfile
 
 MAVEN = "https://repo.maven.apache.org/maven2/"
 GOOGLE = "https://dl.google.com/dl/android/maven2/"
+# Google's mirror of Maven Central, tried when Maven Central refuses (429).
+MIRROR = "https://maven-central.storage-download.googleapis.com/maven2/"
 PLATFORM = "https://dl.google.com/android/repository/platform-35_r02.zip"
 PLATFORM_SHA = "0988cacad01b38a18a47bac14a0695f246bc76c1b06c0eeb8eb0dc825ab0c8e0"
 API_SHA = "4566663c3876e022b4fa4ced8c8697c4ab1688267f090114fd92d027b32e619b"
@@ -31,10 +33,15 @@ def fetch(url, path, expected, offline=False):
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
         target = Path(tmp) / "download"
-        subprocess.run(["curl", "-fsSL", "--retry", "5", "--retry-max-time", "180",
-                        "--connect-timeout", "15", "--max-time", "240",
-                        "--proto", "=https", "--proto-redir", "=https",
-                        url, "-o", str(target)], check=True)
+        sources = [url] + ([MIRROR + url[len(MAVEN):]] if url.startswith(MAVEN) else [])
+        for index, source in enumerate(sources):
+            done = subprocess.run(["curl", "-fsSL", "--retry", "5", "--retry-all-errors",
+                                   "--retry-max-time", "180",
+                                   "--connect-timeout", "15", "--max-time", "240",
+                                   "--proto", "=https", "--proto-redir", "=https",
+                                   source, "-o", str(target)], check=index == len(sources) - 1)
+            if done.returncode == 0:
+                break
         verify(target, expected)
         target.replace(path)
 
