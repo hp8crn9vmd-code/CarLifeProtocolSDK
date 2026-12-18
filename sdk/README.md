@@ -1,4 +1,4 @@
-# CarLifePro Android SDK
+# CarLife Android SDK
 
 This phone-side adapter targets API 29 and later. It includes the independent Kotlin/JVM CarLife engine and a Kotlin API in `carlife.phone.sdk`. No other projection app or SDK is needed. The library is licensed under GPL-3.0 (see `LICENSE`); `NOTICE` lists the attributions.
 
@@ -33,11 +33,11 @@ Head units that send a CarLife 2.0 challenge (`2.0;<random>`) are answered with 
 HuAuth.configure(HuAuth.parsePrivateKey(pemOrBase64))   // PKCS#8 or PKCS#1, PEM or bare Base64
 ```
 
-On a desktop JVM or in CI the key can instead come from the `CARLIFE_HU_AUTH_KEY` environment variable or the `carlife.huAuthKey` system property; this repository's CI fills it from the `My` secret. Keep the key out of source control and logs. Without a key the phone does not answer an RSA challenge, and the head unit decides whether to continue.
+On a desktop JVM or in CI the key can instead come from the `CARLIFE_HU_AUTH_KEY` environment variable or the `carlife.huAuthKey` system property; this repository's CI fills it from the `MY` secret. Keep the key out of source control and logs. Without a key the phone does not answer an RSA challenge, and the head unit decides whether to continue.
 
 ## Session lifecycle
 
-Both SDKs expose this API under their own namespace. Import the selected SDK's classes. Resolve same-name imports with Kotlin aliases when using both libraries.
+Import the classes from `carlife.phone.sdk`. If a name such as `Event` or `Point` clashes with one in your app, use a Kotlin import alias.
 
 ```kotlin
 val discovery = AutoDiscovery(context, object : DiscoveryListener {
