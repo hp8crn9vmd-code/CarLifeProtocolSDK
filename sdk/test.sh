@@ -7,7 +7,13 @@ lock=robolectric.lock
 runtime=""
 sha256sum -c tests.sha256 --quiet
 fetch() {
-    if [[ ! -f $2 ]]; then curl -fsSL --retry 2 "$1" -o "$2.tmp"; mv "$2.tmp" "$2"; fi
+    if [[ ! -f $2 ]]; then
+        # Maven Central may answer 429; Google's mirror serves the same files.
+        # The SHA-256 check below holds whichever source answered.
+        curl -fsSL --retry 4 --retry-all-errors "$1" -o "$2.tmp" ||
+            curl -fsSL --retry 4 --retry-all-errors "${1/repo.maven.apache.org/maven-central.storage-download.googleapis.com}" -o "$2.tmp"
+        mv "$2.tmp" "$2"
+    fi
     echo "$3  $2" | sha256sum --check --quiet
 }
 mkdir -p "$deps/robo"

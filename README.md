@@ -39,7 +39,7 @@ No key is bundled. Head units that use the RSA challenge need your own authorize
 
 ## Release
 
-Set `VERSION_NAME` in `gradle.properties` and push the tag `v<VERSION_NAME>`. The publish workflow tests, publishes to GitHub Packages and creates the GitHub release.
+Raise `VERSION_NAME` in `gradle.properties` in a PR. When it is merged to main and `v<VERSION_NAME>` has no release yet, the publish workflow tests, publishes to GitHub Packages and creates the GitHub release and its tag. Pushing the tag `v<VERSION_NAME>` does the same.
 
 ## License
 
