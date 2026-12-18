@@ -566,6 +566,23 @@ class TransportTest {
         }
     }
 
+    /** A new session right after cancelling one binds the same six ports: abort() must have released them. */
+    @Test
+    fun tcp6PortsAreFreeAgainWhenAbortReturns() {
+        val ports = Tcp6Ports.DEFAULT.mapValues { java.net.ServerSocket(0).use { s -> s.localPort } }
+        repeat(150) { i ->
+            val l = try {
+                Tcp6Listener(InetAddress.getLoopbackAddress(), ports, dataPort = null).open()
+            } catch (e: LinkSetupException) {
+                fail("iteration $i: ${e.message}"); return
+            }
+            val waiter = Thread { runCatching { l.await(5000, "test") } }.apply { start() }
+            Thread.sleep(2)
+            l.abort()
+            waiter.join(2000)
+        }
+    }
+
     @Test
     fun tcp6TimeoutNamesMissingSockets() {
         val l = Tcp6Listener(InetAddress.getLoopbackAddress(), zeroPorts, dataPort = null).open()

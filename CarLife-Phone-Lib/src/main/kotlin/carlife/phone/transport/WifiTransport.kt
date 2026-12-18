@@ -116,6 +116,7 @@ class Tcp6Listener(
     private val lock = ReentrantLock()
     private val changed = lock.newCondition()
     private val servers = LinkedHashMap<Int, ServerSocket>()
+    private val acceptThreads = ArrayList<Thread>()
     private val accepted = LinkedHashMap<Int, Socket>()
     private var dataSocket: Socket? = null
     private var peer: InetAddress? = null
@@ -152,7 +153,9 @@ class Tcp6Listener(
             throw e
         }
         for ((chan, s) in lock.withLock { servers.toMap() }) {
-            Thread({ acceptLoop(chan, s) }, "tcp6-accept-${chanName(chan)}").apply { isDaemon = true }.start()
+            val t = Thread({ acceptLoop(chan, s) }, "tcp6-accept-${chanName(chan)}").apply { isDaemon = true }
+            lock.withLock { acceptThreads += t }
+            t.start()
         }
         log.info("tcp6: listening on ${bind.hostAddress} ports ${ports.values.joinToString(",")}")
         return this
@@ -193,6 +196,7 @@ class Tcp6Listener(
 
     fun close() {
         lock.withLock { closeLocked() }
+        awaitPortsReleased()
     }
 
     /** Cancels setup before 6/6: closes everything, accepted sockets included. */
@@ -200,6 +204,22 @@ class Tcp6Listener(
         lock.withLock {
             dropAccepted()
             closeLocked()
+        }
+        awaitPortsReleased()
+    }
+
+    /**
+     * A closed ServerSocket keeps its port until the thread blocked in accept() has left it, so a new listener on the
+     * same ports right after close() could fail with "Address already in use". Waits (bounded) for the accept threads.
+     */
+    private fun awaitPortsReleased() {
+        val threads = lock.withLock { acceptThreads.toList() }
+        val deadline = System.nanoTime() + 2_000_000_000L
+        for (t in threads) {
+            if (t === Thread.currentThread()) continue
+            val left = (deadline - System.nanoTime()) / 1_000_000
+            if (left <= 0) break
+            try { t.join(left) } catch (_: InterruptedException) { Thread.currentThread().interrupt(); break }
         }
     }
 
